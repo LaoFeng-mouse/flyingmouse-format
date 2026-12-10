@@ -158,3 +158,31 @@ test("truncated and invalid BMP buffers are rejected", () => {
   assert.throws(() => decodeBmpToRaw(Buffer.from("BM\x00\x00\x00")), /文件头不完整/);
   assert.throws(() => decodeBmpToRaw(Buffer.from("GIF89a")), /不是有效的 BMP/);
 });
+
+test("BITMAPCOREHEADER BMP decodes height and packed 3-byte palette correctly", () => {
+  // 2x2, 1-bit BITMAPCOREHEADER (12-byte DIB) with two RGBTRIPLE palette entries.
+  const paletteOffset = 14 + 12; // 26
+  const pixelOffset = paletteOffset + 2 * 3; // 32
+  const rowBytes = 4; // 1-bit width=2 -> one byte + 3 pad
+  const bmp = Buffer.alloc(56); // >= 54 bytes so the size check does not mask the real defects
+  bmp.write("BM", 0, "ascii");
+  bmp.writeUInt32LE(pixelOffset + rowBytes * 2, 2);
+  bmp.writeUInt32LE(pixelOffset, 10);
+  bmp.writeUInt32LE(12, 14); // bcSize = BITMAPCOREHEADER
+  bmp.writeUInt16LE(2, 18);  // bcWidth
+  bmp.writeUInt16LE(2, 20);  // bcHeight
+  bmp.writeUInt16LE(1, 22);  // bcPlanes
+  bmp.writeUInt16LE(1, 24);  // bcBitCount
+  // RGBTRIPLE is B,G,R (3 bytes): index 0 = red, index 1 = green.
+  bmp.set([0, 0, 255], paletteOffset);
+  bmp.set([0, 255, 0], paletteOffset + 3);
+  // bottom-up rows: bottom col0=red col1=green (0x40); top col0=green col1=red (0x80)
+  bmp[pixelOffset] = 0x40;
+  bmp[pixelOffset + rowBytes] = 0x80;
+
+  const raw = decodeBmpToRaw(bmp);
+  assert.equal(raw.width, 2);
+  assert.equal(raw.height, 2, "bcHeight at DIB+6 must be used, not bcPlanes at DIB+8");
+  assert.deepEqual(pixelAt(raw.data, 2, 0, 0), [0, 255, 0]); // top-left green
+  assert.deepEqual(pixelAt(raw.data, 2, 1, 1), [0, 255, 0]); // bottom-right green
+});

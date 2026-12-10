@@ -30,13 +30,15 @@ function unsupported(message) {
 
 function decodeBmpToRaw(buffer) {
   if (!isBmpBuffer(buffer)) throw new Error("不是有效的 BMP 文件。");
-  if (buffer.length < 54) throw new Error("BMP 文件头不完整。");
+  if (buffer.length < 26) throw new Error("BMP 文件头不完整。");
 
   const pixelOffset = buffer.readUInt32LE(10);
   const dibSize = buffer.readUInt32LE(14);
+  // BITMAPCOREHEADER 头部只有 12 字节（14+12=26），BITMAPINFOHEADER 是 40 字节。
+  if (buffer.length < 14 + dibSize) throw new Error("BMP 文件头不完整。");
   // BITMAPCOREHEADER (12) 用 UInt16 的宽高，其它 DIB 用 Int32。
   const width = dibSize === 12 ? buffer.readUInt16LE(18) : buffer.readInt32LE(18);
-  const heightRaw = dibSize === 12 ? buffer.readUInt16LE(22) : buffer.readInt32LE(22);
+  const heightRaw = dibSize === 12 ? buffer.readUInt16LE(20) : buffer.readInt32LE(22);
   const bitCount = dibSize === 12 ? buffer.readUInt16LE(24) : buffer.readUInt16LE(28);
   const compression = dibSize === 12 ? 0 : buffer.readUInt32LE(30);
 
@@ -62,8 +64,10 @@ function decodeBmpToRaw(buffer) {
     const declared = dibSize === 12 ? 0 : buffer.readUInt32LE(46);
     paletteEntries = declared > 0 ? Math.min(declared, maxEntries) : maxEntries;
     const paletteStart = 14 + dibSize;
+    // CORE 头调色板是 3 字节 RGBTRIPLE（B,G,R），INFO 头才是 4 字节 RGBQUAD。
+    const paletteStride = dibSize === 12 ? 3 : 4;
     for (let index = 0; index < paletteEntries; index += 1) {
-      const offset = paletteStart + index * 4;
+      const offset = paletteStart + index * paletteStride;
       palette.push([buffer[offset + 2], buffer[offset + 1], buffer[offset]]); // BGR -> RGB
     }
   }
