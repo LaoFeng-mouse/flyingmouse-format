@@ -45,7 +45,7 @@
     "express": "^4.19.2",
     "js-yaml": "^4.3.1",
     "katex": "0.18.7",
-    "mammoth": "^1.12.0",
+    "mammoth": "^1.12.3",
     "marked": "9.1.6",
     "mime-types": "^2.1.35",
     "multer": "^2.0.2",
